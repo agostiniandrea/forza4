@@ -38,14 +38,19 @@ export function dropInColumn(page: Page, col: number) {
 
 /**
  * Plays a sequence of column drops, alternating players automatically (the
- * reducer alternates on every successful drop). Waits briefly between drops
- * so the ~500ms piece-drop animation from the previous move has settled
- * before the next click lands.
+ * reducer alternates on every successful drop). Waits between drops for the
+ * piece-drop animation from the previous move to fully settle — GamePage
+ * clears its `droppingCell` state 500ms after a drop (app/GamePage.tsx), and
+ * until then the falling piece visually (and therefore hit-test-wise, since
+ * it's a CSS transform) overlaps the top of its own column, including the
+ * row dropInColumn() clicks next. 150ms here used to race that, each column
+ * re-click not reliably landing before the previous piece had cleared —
+ * intermittent in CI, where contention makes frames slower to settle.
  */
 export async function playSequence(page: Page, cols: number[]) {
   for (const col of cols) {
     await dropInColumn(page, col);
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(650);
   }
 }
 

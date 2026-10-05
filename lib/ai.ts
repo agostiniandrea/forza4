@@ -12,10 +12,17 @@ import {
 
 export type AiDifficulty = "easy" | "medium" | "hard";
 
+// "hard" ran at depth 7 before. Even with center-out ordering (below),
+// worst-case positions still occasionally pushed past 6 seconds of
+// synchronous main-thread search (measured over 60 randomized mid-game
+// boards) — not just an E2E timing nuisance, a real freeze for whoever's
+// playing. Depth 6 keeps the search meaningfully strong while bringing
+// that same worst case down to ~1.2s (median ~0.56s), comfortable both
+// for the UI and for the AI-mode E2E tests' timeouts.
 const DEPTH: Record<AiDifficulty, number> = {
   easy: 2,
   medium: 4,
-  hard: 7,
+  hard: 6,
 };
 
 const AI_PLAYER: Player = 2;
