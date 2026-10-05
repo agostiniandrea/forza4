@@ -179,6 +179,11 @@ export default function NameEntry({ initialMode, initialDifficulty, initialNames
     if (e.key === "Enter") confirm();
   }
 
+  // Truncation lives here only, deliberately not as a native maxLength on
+  // the <input>: a native maxLength plus a React-controlled value raced
+  // under fast/programmatic input (Playwright's fill()), occasionally
+  // landing on a value a couple of characters short of 4 — flaky in CI
+  // even though a human typing never hit it. One source of truth avoids it.
   function handleName(raw: string, set: (v: string) => void) {
     set(raw.toUpperCase().slice(0, 4));
   }
@@ -216,7 +221,6 @@ export default function NameEntry({ initialMode, initialDifficulty, initialNames
               placeholder="P1"
               onChange={(e) => handleName(e.target.value, setP1)}
               onKeyDown={onKey}
-              maxLength={4}
               autoComplete="off"
               spellCheck={false}
             />
@@ -236,7 +240,6 @@ export default function NameEntry({ initialMode, initialDifficulty, initialNames
               placeholder="P2"
               onChange={(e) => mode !== "ai" && handleName(e.target.value, setP2)}
               onKeyDown={onKey}
-              maxLength={4}
               autoComplete="off"
               spellCheck={false}
               readOnly={mode === "ai"}
