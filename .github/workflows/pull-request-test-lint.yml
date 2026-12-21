@@ -87,18 +87,34 @@ jobs:
     name: Auto-merge PR
     needs: [test-and-lint, e2e]
     runs-on: ubuntu-latest
+    # A plain pull_request run gets a read-only GITHUB_TOKEN whenever the
+    # actor is dependabot[bot], regardless of the workflow-level permissions
+    # above. Declaring permissions again at the job level is GitHub's
+    # documented way to raise it back to write for this one job, which is
+    # what lets a Dependabot PR reach the merge call below at all.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
     if: success()
 
     steps:
+      - name: Dependabot metadata
+        id: metadata
+        if: ${{ startsWith(github.actor, 'dependabot') }}
+        uses: dependabot/fetch-metadata@v2
+        with:
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+
       # GitHub computes a PR's mergeable_state (what enablePullRequestAutoMerge
       # checks) asynchronously from the Checks API. This job only starts once
       # test-and-lint and e2e have *completed* per the Actions scheduler, but
       # that combined-status recomputation can lag a few seconds behind, so
       # the very first call sometimes lands while the PR still reads as
-      # "unstable" and the mutation is refused — seen on PR #13 (Dependabot),
-      # worked fine on #8/#9. Retrying with backoff rides out that race
-      # instead of leaving a green PR permanently unmerged.
+      # "unstable" and the mutation is refused. Retrying with backoff rides
+      # out that race instead of leaving a green PR permanently unmerged.
       - name: Auto-merge PR
+        if: ${{ !startsWith(github.actor, 'dependabot') }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -111,3 +127,28 @@ jobs:
           done
           echo "Auto-merge still refused after 6 attempts — needs a human look (not just a transient status race)."
           exit 1
+
+      # Only patch/minor bumps auto-merge. Majors always wait for a human
+      # look, same retry logic as the human-PR step above.
+      - name: Auto-merge PR (Dependabot, patch/minor only)
+        if: ${{ startsWith(github.actor, 'dependabot') && (steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor') }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if gh pr merge --auto --squash --delete-branch "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}"; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed — GitHub's mergeable-state check may still be catching up. Retrying in 10s..."
+            sleep 10
+          done
+          echo "Auto-merge still refused after 6 attempts — needs a human look (not just a transient status race)."
+          exit 1
+
+      - name: Flag major bump for manual review
+        if: ${{ startsWith(github.actor, 'dependabot') && steps.metadata.outputs.update-type == 'version-update:semver-major' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" \
+            --body "Tutti i test sono passati, ma questo è un aggiornamento **major** (${{ steps.metadata.outputs.update-type }}): non viene auto-mergiato, serve revisione manuale."
