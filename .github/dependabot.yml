@@ -1,0 +1,42 @@
+# Every ecosystem below only proposes minor and patch updates: a major bump
+# is far more likely to break the build than a minor/patch one, and the
+# auto-merge CI job already only auto-merges minor/patch anyway, so a
+# major-version PR would just sit open, often red, until someone looks at
+# it by hand. A dependency that genuinely needs a major bump should be
+# upgraded deliberately, not via Dependabot.
+version: 2
+
+updates:
+  # `npm` is Dependabot's name for the whole JavaScript ecosystem: it reads
+  # `yarn.lock` and works with this project's Yarn 4.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      dev-and-tooling:
+        dependency-type: development
+      production:
+        dependency-type: production
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
